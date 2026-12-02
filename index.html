@@ -65,6 +65,14 @@
           </div>
           <button type="button" class="btn ghost small" id="clearImageBtn" data-i18n="btn.clearImage"></button>
         </div>
+        <div class="photo-adjust" id="photoAdjust" hidden>
+          <label class="slider"><span class="sl-head"><span data-i18n="photo.zoom"></span><output id="imgZoomOut">100%</output></span>
+            <input type="range" id="imgZoom" min="50" max="400" step="5" value="100" /></label>
+          <div class="photo-adjust-foot">
+            <p class="note" data-i18n="photo.hint"></p>
+            <button type="button" class="btn ghost small" id="photoResetBtn" data-i18n="photo.reset"></button>
+          </div>
+        </div>
       </article>
 
       <!-- 2. 문구 -->

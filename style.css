@@ -270,3 +270,8 @@ details.more[open] summary { color: var(--text); }
 .empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .empty-actions .btn { cursor: pointer; }
 @media (max-width: 520px) { .ex-card { width: 110px; height: 110px; } .ex-text { font-size: 0.9rem; -webkit-text-stroke-width: 3px; } }
+
+.photo-adjust { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.photo-adjust[hidden] { display: none; }
+.photo-adjust-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.photo-adjust-foot .note { margin: 6px 0 0; }

@@ -3,6 +3,9 @@
   'use strict';
   const I18N = {
     ko: {
+      "photo.zoom": "사진 확대",
+      "photo.hint": "미리보기에서 사진을 끌면 위치를 옮길 수 있어요. (문구를 잡으면 문구가 움직여요)",
+      "photo.reset": "원래대로",
       "v.bgColor2": ".bgColor2: #RRGGBB 색상이 필요해요",
       "v.font": ".font: {list} 중 하나여야 해요",
       "step3.title": "배경",
@@ -91,7 +94,7 @@
       'v.id': '.id: 문자열이어야 해요', 'v.texts': '.texts: 문구 2개(위·아래) 배열이 필요해요',
       'v.text': '.text: {max}자 이하 문자열이 필요해요', 'v.num': '.{key}: {lo}~{hi} 숫자가 필요해요',
       'v.color': '.{key}: #RRGGBB 색상이 필요해요', 'v.align': '.align: "left", "center", "right" 중 하나여야 해요',
-      'preview.hint': '미리보기의 문구를 끌어서 옮길 수 있어요. 미리보기와 저장 파일은 같은 캔버스에서 만들어져요.',
+      'preview.hint': '미리보기에서 문구나 사진을 끌어서 옮길 수 있어요. 미리보기와 저장 파일은 같은 캔버스에서 만들어져요.',
       'preview.info': '저장 크기 {w}×{h}px · {fmt}', 'preview.orig': ' · 원본 {w}×{h}px',
       'btn.reset': '초기화', 'btn.download': '이미지로 저장',
       'toast.downloaded': '저장했어요: {w}×{h}px', 'toast.downloadFail': '이미지를 만들지 못했어요. 다시 시도해 주세요.',
@@ -106,6 +109,9 @@
       'footer': '밈 메이커 · 기본 배경과 아이콘은 코드로 직접 그렸어요',
     },
     en: {
+      "photo.zoom": "Zoom photo",
+      "photo.hint": "Drag the photo on the preview to move it. (Grabbing text moves the text.)",
+      "photo.reset": "Reset",
       "v.bgColor2": ".bgColor2: a #RRGGBB color is required",
       "v.font": ".font: must be one of {list}",
       "step3.title": "Background",
@@ -194,7 +200,7 @@
       'v.id': '.id: must be a string', 'v.texts': '.texts: an array of 2 texts (top, bottom) is required',
       'v.text': '.text: a string of at most {max} characters is required', 'v.num': '.{key}: a number from {lo} to {hi} is required',
       'v.color': '.{key}: a #RRGGBB color is required', 'v.align': '.align: must be "left", "center" or "right"',
-      'preview.hint': 'Drag text on the preview to move it. The preview and the saved file come from the same canvas.',
+      'preview.hint': 'Drag text or the photo on the preview to move it. The preview and the saved file come from the same canvas.',
       'preview.info': 'Output {w}×{h}px · {fmt}', 'preview.orig': ' · original {w}×{h}px',
       'btn.reset': 'Reset', 'btn.download': 'Save image',
       'toast.downloaded': 'Saved: {w}×{h}px', 'toast.downloadFail': 'Could not create the image. Please try again.',
@@ -209,6 +215,9 @@
       'footer': 'Meme Maker · default backgrounds and icons are drawn in code',
     },
     ja: {
+      "photo.zoom": "写真の拡大",
+      "photo.hint": "プレビューで写真をドラッグすると位置を動かせます。（文字をつかむと文字が動きます）",
+      "photo.reset": "元に戻す",
       "v.bgColor2": ".bgColor2：#RRGGBB の色が必要です",
       "v.font": ".font：{list} のいずれかが必要です",
       "step3.title": "背景",
@@ -297,7 +306,7 @@
       'v.id': '.id：文字列が必要です', 'v.texts': '.texts：文字2つ（上・下）の配列が必要です',
       'v.text': '.text：{max}文字以下の文字列が必要です', 'v.num': '.{key}：{lo}〜{hi}の数値が必要です',
       'v.color': '.{key}：#RRGGBB の色が必要です', 'v.align': '.align："left"、"center"、"right" のいずれかが必要です',
-      'preview.hint': 'プレビューの文字はドラッグで動かせます。プレビューと保存ファイルは同じキャンバスから作られます。',
+      'preview.hint': 'プレビューで文字や写真をドラッグして動かせます。プレビューと保存ファイルは同じキャンバスから作られます。',
       'preview.info': '保存サイズ {w}×{h}px・{fmt}', 'preview.orig': '・元画像 {w}×{h}px',
       'btn.reset': 'リセット', 'btn.download': '画像を保存',
       'toast.downloaded': '保存しました：{w}×{h}px', 'toast.downloadFail': '画像を作成できませんでした。もう一度お試しください。',

@@ -51,6 +51,9 @@
     activeTemplateId: null,
     started: false,
     activeTab: 0,
+    imgZoom: 100,   // 사진 확대 (%)
+    imgX: 0,        // 사진 위치 (캔버스 너비 대비 %)
+    imgY: 0,        // 사진 위치 (캔버스 높이 대비 %)
   };
   let image = null;          // { bitmap, name, w, h }
   let layoutBoxes = [];      // 문구별 그려진 영역 (드래그 판정용)
@@ -191,10 +194,13 @@
   function drawImage(c, W, H) {
     if (!image) return;
     const iw = image.w, ih = image.h;
-    const scale = state.fit === 'cover' ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
+    const base = state.fit === 'cover' ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
+    const scale = base * (state.imgZoom / 100);
     const dw = iw * scale, dh = ih * scale;
+    const dx = (W - dw) / 2 + (state.imgX / 100) * W;
+    const dy = (H - dh) / 2 + (state.imgY / 100) * H;
     c.imageSmoothingQuality = 'high';
-    c.drawImage(image.bitmap, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    c.drawImage(image.bitmap, dx, dy, dw, dh);
   }
 
   function render() {
@@ -306,6 +312,7 @@
     fileStatusKey = { key: 'file.ok', vars: { name, type: kind.toUpperCase(), w: bitmap.width, h: bitmap.height }, kind: 'ok' };
     setFileStatus(t(fileStatusKey.key, fileStatusKey.vars), 'ok');
     state.started = true;
+    resetPhotoAdjust();
     render();
   }
 
@@ -446,10 +453,24 @@
         return;
       }
     }
+    // 문구가 아닌 곳을 잡으면 사진 옮기기
+    if (image) {
+      drag = { photo: true, start: p, x0: state.imgX, y0: state.imgY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('dragging');
+      e.preventDefault();
+    }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const p = canvasPoint(e);
+    if (drag.photo) {
+      state.imgX = Math.round(Math.min(100, Math.max(-100, drag.x0 + ((p.x - drag.start.x) / canvas.width) * 100)));
+      state.imgY = Math.round(Math.min(100, Math.max(-100, drag.y0 + ((p.y - drag.start.y) / canvas.height) * 100)));
+      syncPhotoControls();
+      scheduleRender();
+      return;
+    }
     const t = state.texts[drag.i];
     t.x = Math.round(Math.min(100, Math.max(0, drag.x0 + ((p.x - drag.start.x) / canvas.width) * 100)));
     t.y = Math.round(Math.min(100, Math.max(0, drag.y0 + ((p.y - drag.start.y) / canvas.height) * 100)));
@@ -459,6 +480,15 @@
   const endDrag = () => { drag = null; canvas.classList.remove('dragging'); };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+
+  // ===================== 사진 확대·위치 =====================
+  function syncPhotoControls() {
+    const box = document.getElementById('photoAdjust');
+    box.hidden = !image;
+    document.getElementById('imgZoom').value = state.imgZoom;
+    document.getElementById('imgZoomOut').textContent = state.imgZoom + '%';
+  }
+  function resetPhotoAdjust() { state.imgZoom = 100; state.imgX = 0; state.imgY = 0; syncPhotoControls(); }
 
   // ===================== 화면비·배경·다운로드 =====================
   function setRatio(r) {
@@ -821,6 +851,7 @@
     el.clearImageBtn.addEventListener('click', () => {
       if (image && image.bitmap.close) image.bitmap.close();
       image = null;
+      resetPhotoAdjust();
       fileStatusKey = { key: 'file.cleared' };
       setFileStatus(t('file.cleared'));
       render();
@@ -853,6 +884,16 @@
       ta.focus();
     });
     el.resetBtn.addEventListener('click', resetEditor);
+    document.getElementById('imgZoom').addEventListener('input', (e) => { state.imgZoom = Number(e.target.value); syncPhotoControls(); scheduleRender(); });
+    document.getElementById('photoResetBtn').addEventListener('click', () => { resetPhotoAdjust(); render(); });
+    // 미리보기 위에서 Ctrl(⌘)+휠로 확대·축소
+    canvas.addEventListener('wheel', (e) => {
+      if (!image || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      state.imgZoom = Math.min(400, Math.max(50, state.imgZoom + (e.deltaY < 0 ? 10 : -10)));
+      syncPhotoControls();
+      scheduleRender();
+    }, { passive: false });
     el.themeBtn.addEventListener('click', () => setTheme(prefs.theme === 'dark' ? 'light' : 'dark'));
     document.querySelectorAll('#langSeg button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setRatio(b.dataset.ratio)));
@@ -905,6 +946,7 @@
     Object.assign(state, { ratio: '1:1', fit: 'cover', bgMode: 'gradient', bgColor: '#fbc2eb', bgColor2: '#a6c1ee', format: 'png', activeTemplateId: null, started: false, activeTab: 0 });
     if (image && image.bitmap.close) image.bitmap.close();
     image = null;
+    resetPhotoAdjust();
     fileStatusKey = { key: 'file.none' };
     setFileStatus(t('file.none'));
     el.textPanels.querySelectorAll('.tb-limit, .tb-warn').forEach((n) => { n.hidden = true; });
@@ -932,6 +974,7 @@
     bind();
     syncControls();
     setLang(prefs.lang);
+    syncPhotoControls();
     // 글꼴이 준비되면 다시 그리기
     fontsReady(Object.keys(FONTS)).then(render);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
