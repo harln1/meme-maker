@@ -8,7 +8,6 @@
   <meta name="color-scheme" content="light dark" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' font-family='sans-serif' font-weight='900' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E" />
   <script>
-    // 첫 화면이 깜빡이지 않게 저장된 테마를 먼저 적용
     (function () {
       var theme = null;
       try { theme = JSON.parse(localStorage.getItem('meme-maker-prefs') || '{}').theme; } catch (e) {}
@@ -16,6 +15,10 @@
       document.documentElement.dataset.theme = theme;
     })();
   </script>
+  <!-- 문구용 한글 글꼴 (Google Fonts). 사진과 문구는 전송되지 않아요 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Do+Hyeon&family=Gaegu:wght@700&family=Nanum+Pen+Script&family=Gowun+Dodum&display=swap" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -41,10 +44,11 @@
 
   <main class="layout">
     <section class="steps" aria-label="편집">
+      <!-- 1. 사진 -->
       <article class="step">
         <div class="step-head">
           <span class="num">1</span>
-          <div><h2 data-i18n="step1.title"></h2><p class="desc" data-i18n="step1.desc"></p></div>
+          <h2 data-i18n="step1.title"></h2>
         </div>
         <label class="file-drop" id="dropZone">
           <input type="file" id="fileInput" accept="image/png,image/jpeg" />
@@ -63,42 +67,45 @@
         </div>
       </article>
 
+      <!-- 2. 문구 -->
       <article class="step">
         <div class="step-head">
           <span class="num">2</span>
-          <div><h2 data-i18n="step2.title"></h2><p class="desc" data-i18n="step2.desc"></p></div>
+          <h2 data-i18n="step2.title"></h2>
+          <div class="seg small text-tabs" id="textTabs" role="tablist">
+            <button type="button" data-tab="0" role="tab" data-i18n="text.top"></button>
+            <button type="button" data-tab="1" role="tab" data-i18n="text.bottom"></button>
+          </div>
         </div>
         <div id="textPanels"></div>
       </article>
 
+      <!-- 3. 배경 -->
       <article class="step">
         <div class="step-head">
           <span class="num">3</span>
-          <div><h2 data-i18n="step3.title"></h2><p class="desc" data-i18n="step3.desc"></p></div>
+          <h2 data-i18n="step3.title"></h2>
         </div>
-        <div class="field-row">
-          <span class="field-label" data-i18n="bg.label"></span>
-          <div class="seg" data-seg="bgMode" role="radiogroup">
-            <button type="button" data-value="color" role="radio" data-i18n="bg.color"></button>
-            <button type="button" data-value="gradient" role="radio" data-i18n="bg.gradient"></button>
-            <button type="button" data-value="transparent" role="radio" data-i18n="bg.transparent"></button>
-          </div>
-          <label class="swatch"><span data-i18n="bg.colorLabel"></span><input type="color" id="bgColor" value="#2b2d42" /></label>
+        <p class="desc" data-i18n="step3.desc"></p>
+        <div class="seg" data-seg="bgMode" role="radiogroup">
+          <button type="button" data-value="gradient" role="radio" data-i18n="bg.gradient"></button>
+          <button type="button" data-value="color" role="radio" data-i18n="bg.color"></button>
+          <button type="button" data-value="transparent" role="radio" data-i18n="bg.transparent"></button>
         </div>
+        <div class="presets" id="presets" aria-label="그라데이션 조합"></div>
         <div class="field-row">
-          <span class="field-label" data-i18n="format.label"></span>
-          <div class="seg" data-seg="format" role="radiogroup">
-            <button type="button" data-value="png" role="radio">PNG</button>
-            <button type="button" data-value="jpeg" role="radio">JPEG</button>
-          </div>
+          <label class="swatch"><span data-i18n="bg.color1"></span><input type="color" id="bgColor" value="#fbc2eb" /></label>
+          <label class="swatch" id="bgColor2Wrap"><span data-i18n="bg.color2"></span><input type="color" id="bgColor2" value="#a6c1ee" /></label>
         </div>
       </article>
 
+      <!-- 4. 템플릿 -->
       <article class="step">
         <div class="step-head">
           <span class="num">4</span>
-          <div><h2 data-i18n="step4.title"></h2><p class="desc" data-i18n="step4.desc"></p></div>
+          <h2 data-i18n="step4.title"></h2>
         </div>
+        <p class="desc" data-i18n="step4.desc"></p>
         <div class="field-row">
           <input type="text" id="tplName" maxlength="40" data-i18n-ph="tpl.namePh" data-i18n-aria="tpl.namePh" />
           <button type="button" class="btn dark small" id="tplCreateBtn" data-i18n="tpl.create"></button>
@@ -133,9 +140,41 @@
       </div>
       <div class="stage" id="stage">
         <canvas id="canvas" width="1080" height="1080"></canvas>
+        <!-- 처음 화면: 원본 → 완성 예시 -->
+        <div class="empty" id="emptyState">
+          <p class="empty-title" data-i18n="empty.title"></p>
+          <div class="example">
+            <figure>
+              <div class="ex-card ex-before" aria-hidden="true"><span class="ex-sun"></span><span class="ex-hill"></span></div>
+              <figcaption data-i18n="empty.before"></figcaption>
+            </figure>
+            <span class="ex-arrow" aria-hidden="true">→</span>
+            <figure>
+              <div class="ex-card ex-after" aria-hidden="true">
+                <span class="ex-sun"></span><span class="ex-hill"></span>
+                <span class="ex-text top" data-i18n="empty.exTop"></span>
+                <span class="ex-text bottom" data-i18n="empty.exBottom"></span>
+              </div>
+              <figcaption data-i18n="empty.after"></figcaption>
+            </figure>
+          </div>
+          <ol class="empty-steps">
+            <li data-i18n="empty.s1"></li>
+            <li data-i18n="empty.s2"></li>
+            <li data-i18n="empty.s3"></li>
+          </ol>
+          <div class="empty-actions">
+            <label class="btn dark" for="fileInput" id="emptyUpload" data-i18n="empty.upload"></label>
+            <button type="button" class="btn ghost" id="emptyNoPhoto" data-i18n="empty.noPhoto"></button>
+          </div>
+        </div>
       </div>
       <p class="meta" id="outputInfo"></p>
-      <div class="preview-actions">
+      <div class="save-row">
+        <div class="seg small" data-seg="format" role="radiogroup" aria-label="파일 형식">
+          <button type="button" data-value="png" role="radio">PNG</button>
+          <button type="button" data-value="jpeg" role="radio">JPEG</button>
+        </div>
         <button type="button" class="btn ghost" id="resetBtn" data-i18n="btn.reset"></button>
         <button type="button" class="btn dark" id="downloadBtn"><span data-i18n="btn.download"></span> ↓</button>
       </div>
@@ -146,26 +185,42 @@
   <footer class="footer" data-i18n="footer"></footer>
 
   <template id="textPanelTpl">
-    <div class="text-block">
-      <div class="tb-head"><h3 class="tb-title"></h3><span class="counter"><span class="tb-count">0</span> / 300</span></div>
+    <div class="text-block" role="tabpanel">
+      <div class="tb-head"><span class="counter"><span class="tb-count">0</span> / 300</span></div>
       <textarea class="tb-text" rows="2"></textarea>
       <p class="tb-limit note warn" hidden></p>
       <p class="tb-warn note warn" hidden></p>
-      <div class="sliders">
-        <label><span class="sl-head"><span data-i18n="text.x"></span><output class="tb-x-out"></output></span><input type="range" class="tb-x" min="0" max="100" step="1" /></label>
-        <label><span class="sl-head"><span data-i18n="text.y"></span><output class="tb-y-out"></output></span><input type="range" class="tb-y" min="0" max="100" step="1" /></label>
-        <label><span class="sl-head"><span data-i18n="text.size"></span><output class="tb-size-out"></output></span><input type="range" class="tb-size" min="20" max="200" step="2" /></label>
-        <label><span class="sl-head"><span data-i18n="text.stroke"></span><output class="tb-stroke-out"></output></span><input type="range" class="tb-stroke" min="0" max="20" step="1" /></label>
-      </div>
-      <div class="field-row">
-        <label class="swatch"><span data-i18n="text.color"></span><input type="color" class="tb-color" /></label>
-        <label class="swatch"><span data-i18n="text.strokeColor"></span><input type="color" class="tb-stroke-color" /></label>
-        <div class="seg small tb-align" role="radiogroup">
-          <button type="button" data-value="left" role="radio" data-i18n="align.left"></button>
-          <button type="button" data-value="center" role="radio" data-i18n="align.center"></button>
-          <button type="button" data-value="right" role="radio" data-i18n="align.right"></button>
+
+      <div class="mini-label" data-i18n="text.font"></div>
+      <div class="font-chips tb-fonts"></div>
+
+      <div class="field-row two">
+        <label class="slider"><span class="sl-head"><span data-i18n="text.size"></span><output class="tb-size-out"></output></span><input type="range" class="tb-size" min="40" max="160" step="2" /></label>
+        <div>
+          <div class="mini-label" data-i18n="text.color"></div>
+          <div class="color-row tb-colors">
+            <input type="color" class="tb-color" data-i18n-aria="text.color" />
+          </div>
         </div>
       </div>
+
+      <details class="more">
+        <summary data-i18n="text.more"></summary>
+        <div class="sliders">
+          <label><span class="sl-head"><span data-i18n="text.x"></span><output class="tb-x-out"></output></span><input type="range" class="tb-x" min="0" max="100" step="1" /></label>
+          <label><span class="sl-head"><span data-i18n="text.y"></span><output class="tb-y-out"></output></span><input type="range" class="tb-y" min="0" max="100" step="1" /></label>
+          <label><span class="sl-head"><span data-i18n="text.stroke"></span><output class="tb-stroke-out"></output></span><input type="range" class="tb-stroke" min="0" max="20" step="1" /></label>
+          <label class="swatch inline"><span data-i18n="text.strokeColor"></span><input type="color" class="tb-stroke-color" /></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label" data-i18n="text.align"></span>
+          <div class="seg small tb-align" role="radiogroup">
+            <button type="button" data-value="left" role="radio" data-i18n="align.left"></button>
+            <button type="button" data-value="center" role="radio" data-i18n="align.center"></button>
+            <button type="button" data-value="right" role="radio" data-i18n="align.right"></button>
+          </div>
+        </div>
+      </details>
     </div>
   </template>
 

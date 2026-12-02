@@ -6,7 +6,25 @@
 
   // ===================== 설정 =====================
   const RATIOS = { '1:1': [1080, 1080], '4:5': [1080, 1350], '9:16': [1080, 1920] };
-  const FONT_STACK = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", "Segoe UI", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+  const FALLBACK_STACK = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", "Segoe UI", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+  // 글씨체: 손글씨는 같은 크기에서 작아 보여서 scale로 보정한다
+  const FONTS = {
+    jua: { family: 'Jua', weight: 400, scale: 1 },
+    dohyeon: { family: 'Do Hyeon', weight: 400, scale: 1 },
+    gaegu: { family: 'Gaegu', weight: 700, scale: 1.12 },
+    pen: { family: 'Nanum Pen Script', weight: 400, scale: 1.35 },
+    dodum: { family: 'Gowun Dodum', weight: 400, scale: 0.95 },
+  };
+  const QUICK_COLORS = ['#ffffff', '#111111', '#ffe066', '#ff8fab', '#8ecbff', '#9be7a6'];
+  const PRESETS = [
+    { key: 'pastel', c1: '#fbc2eb', c2: '#a6c1ee' },
+    { key: 'peach', c1: '#ffecd2', c2: '#fcb69f' },
+    { key: 'ocean', c1: '#89f7fe', c2: '#66a6ff' },
+    { key: 'mint', c1: '#d4fc79', c2: '#96e6a1' },
+    { key: 'lavender', c1: '#e0c3fc', c2: '#8ec5fc' },
+    { key: 'night', c1: '#30cfd0', c2: '#330867' },
+    { key: 'mono', c1: '#f5f5f5', c2: '#c9c9cf' },
+  ];
   const MAX_TEXT = 300;
   const MAX_FILE_BYTES = 20 * 1024 * 1024;
   const MAX_SIDE = 10000;
@@ -17,8 +35,8 @@
 
   function defaultTexts() {
     return [
-      { id: 'top', labelKey: 'text.top', text: t('def.top'), x: 50, y: 12, size: 96, color: '#ffffff', strokeColor: '#000000', stroke: 8, align: 'center' },
-      { id: 'bottom', labelKey: 'text.bottom', text: t('def.bottom'), x: 50, y: 88, size: 96, color: '#ffffff', strokeColor: '#000000', stroke: 8, align: 'center' },
+      { id: 'top', labelKey: 'text.top', phKey: 'text.phTop', text: '', font: 'jua', x: 50, y: 12, size: 84, color: '#ffffff', strokeColor: '#333333', stroke: 6, align: 'center' },
+      { id: 'bottom', labelKey: 'text.bottom', phKey: 'text.phBottom', text: '', font: 'jua', x: 50, y: 88, size: 84, color: '#ffffff', strokeColor: '#333333', stroke: 6, align: 'center' },
     ];
   }
 
@@ -26,10 +44,13 @@
     ratio: '1:1',
     fit: 'cover',
     bgMode: 'gradient',
-    bgColor: '#2b2d42',
+    bgColor: '#fbc2eb',
+    bgColor2: '#a6c1ee',
     format: 'png',
     texts: defaultTexts(),
     activeTemplateId: null,
+    started: false,
+    activeTab: 0,
   };
   let image = null;          // { bitmap, name, w, h }
   let layoutBoxes = [];      // 문구별 그려진 영역 (드래그 판정용)
@@ -42,7 +63,8 @@
     toast: $('toast'), fileInput: $('fileInput'), dropZone: $('dropZone'), fileStatus: $('fileStatus'),
     bgColor: $('bgColor'), clearImageBtn: $('clearImageBtn'), resetBtn: $('resetBtn'),
     textPanels: $('textPanels'), downloadBtn: $('downloadBtn'), outputInfo: $('outputInfo'),
-    themeBtn: $('themeBtn'), themeIcon: $('themeIcon'),
+    themeBtn: $('themeBtn'), themeIcon: $('themeIcon'), bgColor2: $('bgColor2'), bgColor2Wrap: $('bgColor2Wrap'),
+    presets: $('presets'), emptyState: $('emptyState'), emptyNoPhoto: $('emptyNoPhoto'), textTabs: $('textTabs'),
     tplName: $('tplName'), tplCreateBtn: $('tplCreateBtn'), tplList: $('tplList'), tplStatus: $('tplStatus'),
     exportBtn: $('exportBtn'), importInput: $('importInput'),
   };
@@ -57,7 +79,16 @@
   }
 
   // ===================== 그리기 (미리보기 = 다운로드) =====================
-  function fontOf(size) { return '900 ' + size + 'px ' + FONT_STACK; }
+  function fontOf(size, key) {
+    const f = FONTS[key] || FONTS.jua;
+    return f.weight + ' ' + Math.round(size * f.scale) + 'px "' + f.family + '", ' + FALLBACK_STACK;
+  }
+  function fontsReady(keys) {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    const list = Array.from(new Set(keys)).map((k) => document.fonts.load(fontOf(40, k), '가A😀').catch(() => null));
+    // 글꼴 서버가 느리거나 막혀 있어도 2초 뒤에는 대체 글꼴로 진행
+    return Promise.race([Promise.all(list), new Promise((r) => setTimeout(r, 2000))]);
+  }
 
   // 글자 단위 = 사람이 보는 한 글자(자소 클러스터). 이모지 👨‍👩‍👧‍👦, 🇰🇷, 👍🏽 가 중간에 쪼개지지 않게 한다
   const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ko', { granularity: 'grapheme' }) : null;
@@ -119,14 +150,14 @@
     let lines;
     let shrunk = false;
     for (;;) {
-      c.font = fontOf(size);
+      c.font = fontOf(size, t.font);
       lines = wrapLines(c, t.text, maxWidth);
       const h = lines.length * size * 1.2;
       if (h <= maxHeight || size <= MIN_FONT) break;
       size = Math.max(MIN_FONT, size - 2);
       shrunk = true;
     }
-    c.font = fontOf(size);
+    c.font = fontOf(size, t.font);
     const lh = size * 1.2;
     const widths = lines.map((l) => c.measureText(l).width);
     const blockW = Math.max(0, ...widths);
@@ -149,9 +180,9 @@
       c.fillStyle = state.bgColor;
       c.fillRect(0, 0, W, H);
     } else if (mode === 'gradient') {
-      const g = c.createLinearGradient(0, 0, W, H);
+      const g = c.createLinearGradient(0, 0, W * 0.35, H);
       g.addColorStop(0, state.bgColor);
-      g.addColorStop(1, '#ff9f1c');
+      g.addColorStop(1, state.bgColor2);
       c.fillStyle = g;
       c.fillRect(0, 0, W, H);
     }
@@ -180,7 +211,7 @@
         return;
       }
       const L = layoutText(ctx, t, W, H);
-      ctx.font = fontOf(L.size);
+      ctx.font = fontOf(L.size, t.font);
       ctx.textAlign = t.align;
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
@@ -203,6 +234,7 @@
         } else warnEl.hidden = true;
       }
     });
+    el.emptyState.hidden = !!image || state.started;
     el.outputInfo.textContent = t('preview.info', { w: W, h: H, fmt: state.format === 'png' ? 'PNG' : 'JPEG' }) +
       (image ? t('preview.orig', { w: image.w, h: image.h }) : '');
   }
@@ -273,6 +305,7 @@
     image = { bitmap, name, w: bitmap.width, h: bitmap.height, type: kind };
     fileStatusKey = { key: 'file.ok', vars: { name, type: kind.toUpperCase(), w: bitmap.width, h: bitmap.height }, kind: 'ok' };
     setFileStatus(t(fileStatusKey.key, fileStatusKey.vars), 'ok');
+    state.started = true;
     render();
   }
 
@@ -283,10 +316,34 @@
     state.texts.forEach((tx, i) => {
       const node = tpl.content.firstElementChild.cloneNode(true);
       node.dataset.index = String(i);
-      node.querySelector('.tb-title').dataset.i18n = tx.labelKey;
       const ta = node.querySelector('.tb-text');
       ta.dataset.i18nAria = tx.labelKey;
-      ta.dataset.i18nPh = 'text.ph';
+      ta.dataset.i18nPh = tx.phKey;
+      const fonts = node.querySelector('.tb-fonts');
+      Object.keys(FONTS).forEach((k) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.font = k;
+        b.setAttribute('role', 'radio');
+        b.dataset.i18n = 'font.' + k;
+        b.style.fontFamily = '"' + FONTS[k].family + '", ' + FALLBACK_STACK;
+        b.style.fontWeight = FONTS[k].weight;
+        b.style.fontSize = (1.1 * FONTS[k].scale).toFixed(2) + 'rem';
+        fonts.appendChild(b);
+      });
+      const colors = node.querySelector('.tb-colors');
+      const picker = colors.querySelector('.tb-color');
+      QUICK_COLORS.forEach((c) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'color-dot';
+        b.dataset.color = c;
+        b.style.background = c;
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-label', c);
+        colors.insertBefore(b, picker);
+      });
+      picker.title = t('color.custom');
       window.I18N.applyStatic(node);
       el.textPanels.appendChild(node);
       bindTextPanel(node, i);
@@ -295,10 +352,15 @@
   }
 
   function syncTextPanels() {
+    el.textTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.tab) === state.activeTab)));
+    el.textTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.tab) === state.activeTab)));
     state.texts.forEach((t, i) => {
       const node = el.textPanels.children[i];
       if (!node) return;
+      node.hidden = i !== state.activeTab;
       const q = (c) => node.querySelector(c);
+      node.querySelectorAll('.tb-fonts button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.font === t.font)));
+      node.querySelectorAll('.color-dot').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.color === t.color)));
       if (q('.tb-text').value !== t.text) q('.tb-text').value = t.text;
       q('.tb-count').textContent = String(t.text.length);
       q('.tb-x').value = t.x; q('.tb-x-out').textContent = t.x + '%';
@@ -313,7 +375,19 @@
 
   function bindTextPanel(node, i) {
     const q = (c) => node.querySelector(c);
+    node.querySelectorAll('.tb-fonts button').forEach((b) => b.addEventListener('click', () => {
+      state.texts[i].font = b.dataset.font;
+      syncTextPanels();
+      fontsReady([b.dataset.font]).then(render);
+      render();
+    }));
+    node.querySelectorAll('.color-dot').forEach((b) => b.addEventListener('click', () => {
+      state.texts[i].color = b.dataset.color;
+      syncTextPanels();
+      scheduleRender();
+    }));
     q('.tb-text').addEventListener('input', (e) => {
+      state.started = true;
       let v = e.target.value;
       const limitEl = q('.tb-limit');
       if (v.length > MAX_TEXT) {
@@ -344,7 +418,7 @@
     num('.tb-y', 'y', '%');
     num('.tb-size', 'size', 'px');
     num('.tb-stroke', 'stroke', 'px');
-    q('.tb-color').addEventListener('input', (e) => { state.texts[i].color = e.target.value; scheduleRender(); });
+    q('.tb-color').addEventListener('input', (e) => { state.texts[i].color = e.target.value; syncTextPanels(); scheduleRender(); });
     q('.tb-stroke-color').addEventListener('input', (e) => { state.texts[i].strokeColor = e.target.value; scheduleRender(); });
     q('.tb-align').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       state.texts[i].align = b.dataset.value;
@@ -365,6 +439,7 @@
       const b = layoutBoxes[i];
       if (b && p.x >= b.x - 20 && p.x <= b.x + b.w + 20 && p.y >= b.y - 20 && p.y <= b.y + b.h + 20) {
         drag = { i, start: p, x0: state.texts[i].x, y0: state.texts[i].y };
+        if (state.activeTab !== i) { state.activeTab = i; syncTextPanels(); }
         canvas.setPointerCapture(e.pointerId);
         canvas.classList.add('dragging');
         e.preventDefault();
@@ -401,6 +476,15 @@
     const tr = document.querySelector('[data-seg="bgMode"] button[data-value="transparent"]');
     tr.disabled = state.format === 'jpeg';
     el.bgColor.value = state.bgColor;
+    el.bgColor2.value = state.bgColor2;
+    el.presets.hidden = state.bgMode !== 'gradient';
+    el.bgColor2Wrap.hidden = state.bgMode !== 'gradient';
+    el.bgColor.closest('.field-row').hidden = state.bgMode === 'transparent';
+    el.bgColor.previousElementSibling.textContent = t(state.bgMode === 'gradient' ? 'bg.color1' : 'bg.solid1');
+    el.presets.querySelectorAll('button').forEach((b) => {
+      const p = PRESETS.find((x) => x.key === b.dataset.preset);
+      b.setAttribute('aria-checked', String(state.bgColor === p.c1 && state.bgColor2 === p.c2));
+    });
     document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.ratio === state.ratio)));
   }
 
@@ -421,7 +505,8 @@
     render();
   }
 
-  function download() {
+  async function download() {
+    await fontsReady(state.texts.map((x) => x.font));
     render(); // 미리보기와 같은 캔버스를 그대로 저장
     const type = state.format === 'jpeg' ? 'image/jpeg' : 'image/png';
     canvas.toBlob((blob) => {
@@ -460,6 +545,7 @@
     need(['color', 'gradient', 'transparent'].includes(tp.bgMode), 'v.bgMode');
     need(typeof tp.bgColor === 'string' && HEX.test(tp.bgColor), 'v.bgColor');
     if (tp.id !== undefined) need(typeof tp.id === 'string' && tp.id.length > 0 && tp.id.length <= 80, 'v.id');
+    if (tp.bgColor2 !== undefined) need(typeof tp.bgColor2 === 'string' && HEX.test(tp.bgColor2), 'v.bgColor2');
     if (!Array.isArray(tp.texts) || tp.texts.length !== 2) {
       errs.push(path + t('v.texts'));
       return errs;
@@ -474,6 +560,7 @@
       if (typeof x.color !== 'string' || !HEX.test(x.color)) errs.push(p + t('v.color', { key: 'color' }));
       if (typeof x.strokeColor !== 'string' || !HEX.test(x.strokeColor)) errs.push(p + t('v.color', { key: 'strokeColor' }));
       if (!['left', 'center', 'right'].includes(x.align)) errs.push(p + t('v.align'));
+      if (x.font !== undefined && !Object.prototype.hasOwnProperty.call(FONTS, x.font)) errs.push(p + t('v.font', { list: Object.keys(FONTS).join(', ') }));
     });
     return errs;
   }
@@ -486,8 +573,9 @@
       fit: tp.fit,
       bgMode: tp.bgMode,
       bgColor: tp.bgColor.toLowerCase(),
+      bgColor2: typeof tp.bgColor2 === 'string' ? tp.bgColor2.toLowerCase() : '#a6c1ee',
       texts: tp.texts.map((x) => ({
-        text: x.text, x: x.x, y: x.y, size: x.size, color: x.color.toLowerCase(),
+        text: x.text, font: FONTS[x.font] ? x.font : 'jua', x: x.x, y: x.y, size: x.size, color: x.color.toLowerCase(),
         strokeColor: x.strokeColor.toLowerCase(), stroke: x.stroke, align: x.align,
       })),
       createdAt: typeof tp.createdAt === 'string' ? tp.createdAt : new Date().toISOString(),
@@ -531,18 +619,20 @@
   function snapshot(name) {
     return {
       name,
-      ratio: state.ratio, fit: state.fit, bgMode: state.bgMode, bgColor: state.bgColor,
-      texts: state.texts.map((t) => ({ text: t.text, x: t.x, y: t.y, size: t.size, color: t.color, strokeColor: t.strokeColor, stroke: t.stroke, align: t.align })),
+      ratio: state.ratio, fit: state.fit, bgMode: state.bgMode, bgColor: state.bgColor, bgColor2: state.bgColor2,
+      texts: state.texts.map((x) => ({ text: x.text, font: x.font, x: x.x, y: x.y, size: x.size, color: x.color, strokeColor: x.strokeColor, stroke: x.stroke, align: x.align })),
     };
   }
 
   function applyTemplate(t) {
-    state.ratio = t.ratio; state.fit = t.fit; state.bgMode = t.bgMode; state.bgColor = t.bgColor;
+    state.ratio = t.ratio; state.fit = t.fit; state.bgMode = t.bgMode; state.bgColor = t.bgColor; state.bgColor2 = t.bgColor2;
+    state.started = true;
     if (state.bgMode === 'transparent' && state.format === 'jpeg') state.format = 'png';
     t.texts.forEach((x, i) => Object.assign(state.texts[i], x));
     state.activeTemplateId = t.id;
     syncControls();
     syncTextPanels();
+    fontsReady(state.texts.map((x) => x.font)).then(render);
     render();
     renderTemplates();
   }
@@ -738,7 +828,30 @@
     document.querySelectorAll('[data-seg]').forEach((seg) => {
       seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setOption(seg.dataset.seg, b.dataset.value)));
     });
-    el.bgColor.addEventListener('input', () => { state.bgColor = el.bgColor.value; scheduleRender(); });
+    el.bgColor.addEventListener('input', () => { state.bgColor = el.bgColor.value; syncControls(); scheduleRender(); });
+    el.bgColor2.addEventListener('input', () => { state.bgColor2 = el.bgColor2.value; syncControls(); scheduleRender(); });
+    PRESETS.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.preset = p.key;
+      b.setAttribute('role', 'radio');
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.style.background = 'linear-gradient(160deg, ' + p.c1 + ', ' + p.c2 + ')';
+      const label = document.createElement('span');
+      label.dataset.i18n = 'preset.' + p.key;
+      b.append(chip, label);
+      b.addEventListener('click', () => { state.bgMode = 'gradient'; state.bgColor = p.c1; state.bgColor2 = p.c2; syncControls(); render(); });
+      el.presets.appendChild(b);
+    });
+    window.I18N.applyStatic(el.presets);
+    el.textTabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { state.activeTab = Number(b.dataset.tab); syncTextPanels(); }));
+    el.emptyNoPhoto.addEventListener('click', () => {
+      state.started = true;
+      render();
+      const ta = el.textPanels.children[state.activeTab].querySelector('.tb-text');
+      ta.focus();
+    });
     el.resetBtn.addEventListener('click', resetEditor);
     el.themeBtn.addEventListener('click', () => setTheme(prefs.theme === 'dark' ? 'light' : 'dark'));
     document.querySelectorAll('#langSeg button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
@@ -775,15 +888,12 @@
     savePrefs();
   }
   function setLang(lang) {
-    const prevTop = t('def.top'), prevBottom = t('def.bottom');
     window.I18N.set(lang);
     prefs.lang = lang;
     document.querySelectorAll('#langSeg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lang === lang)));
-    // 아직 기본 문구 그대로면 새 언어의 기본 문구로 바꾼다
-    if (state.texts[0].text === prevTop) state.texts[0].text = t('def.top');
-    if (state.texts[1].text === prevBottom) state.texts[1].text = t('def.bottom');
     if (fileStatusKey) setFileStatus(t(fileStatusKey.key, fileStatusKey.vars), fileStatusKey.kind);
     setTheme(prefs.theme);
+    syncControls();
     syncTextPanels();
     renderTemplates();
     render();
@@ -792,7 +902,7 @@
   function resetEditor() {
     const fresh = defaultTexts();
     state.texts.forEach((tx, i) => Object.assign(tx, fresh[i]));
-    Object.assign(state, { ratio: '1:1', fit: 'cover', bgMode: 'gradient', bgColor: '#2b2d42', format: 'png', activeTemplateId: null });
+    Object.assign(state, { ratio: '1:1', fit: 'cover', bgMode: 'gradient', bgColor: '#fbc2eb', bgColor2: '#a6c1ee', format: 'png', activeTemplateId: null, started: false, activeTab: 0 });
     if (image && image.bitmap.close) image.bitmap.close();
     image = null;
     fileStatusKey = { key: 'file.none' };
@@ -822,7 +932,8 @@
     bind();
     syncControls();
     setLang(prefs.lang);
-    // 글꼴이 늦게 준비되는 환경에서 한 번 더 그리기
+    // 글꼴이 준비되면 다시 그리기
+    fontsReady(Object.keys(FONTS)).then(render);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
   }
   init();
