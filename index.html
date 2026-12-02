@@ -4,133 +4,172 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>밈 메이커</title>
-  <meta name="description" content="사진에 문구를 넣어 밈·SNS 이미지를 만드는 도구" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffcc33'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' font-family='sans-serif' font-weight='900'%3EM%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="사진에 문구를 얹어 밈·카드·SNS 이미지를 만드는 도구" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' font-family='sans-serif' font-weight='900' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E" />
+  <script>
+    // 첫 화면이 깜빡이지 않게 저장된 테마를 먼저 적용
+    (function () {
+      var theme = null;
+      try { theme = JSON.parse(localStorage.getItem('meme-maker-prefs') || '{}').theme; } catch (e) {}
+      if (theme !== 'light' && theme !== 'dark') theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="topbar">
-    <h1><span class="logo">M</span> 밈 메이커</h1>
-    <p class="tagline">사진에 문구를 얹어 밈·카드·SNS 이미지를 만들어요. 로그인 없이, 사진은 내 브라우저 밖으로 나가지 않아요.</p>
+    <div class="brand">
+      <span class="logo" aria-hidden="true">M</span>
+      <div>
+        <h1 data-i18n="app.title">밈 메이커</h1>
+        <p class="tagline" data-i18n="app.tagline"></p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="seg small" id="langSeg" role="radiogroup" data-i18n-aria="lang.label">
+        <button type="button" data-lang="ko" role="radio">한국어</button>
+        <button type="button" data-lang="en" role="radio">EN</button>
+        <button type="button" data-lang="ja" role="radio">日本語</button>
+      </div>
+      <button type="button" class="icon-btn" id="themeBtn"><span aria-hidden="true" id="themeIcon">☾</span></button>
+    </div>
   </header>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <main class="layout">
-    <!-- 미리보기 -->
-    <section class="preview-col" aria-label="미리보기">
-      <div class="ratio-tabs" role="radiogroup" aria-label="화면비">
-        <button type="button" class="tab" data-ratio="1:1" role="radio">1:1 <small>1080×1080</small></button>
-        <button type="button" class="tab" data-ratio="4:5" role="radio">4:5 <small>1080×1350</small></button>
-        <button type="button" class="tab" data-ratio="9:16" role="radio">9:16 <small>1080×1920</small></button>
-      </div>
-      <div class="stage" id="stage">
-        <canvas id="canvas" width="1080" height="1080" aria-label="완성 이미지 미리보기"></canvas>
-      </div>
-      <p class="hint">미리보기 위의 문구를 마우스로 끌어서 옮길 수 있어요. 미리보기와 다운로드 파일은 같은 캔버스에서 만들어져요.</p>
-      <div class="download-row">
-        <label>파일 형식
-          <select id="format">
-            <option value="png">PNG (투명 배경 가능)</option>
-            <option value="jpeg">JPEG (용량 작음)</option>
-          </select>
-        </label>
-        <button type="button" class="btn primary" id="downloadBtn">⬇ 이미지 다운로드</button>
-      </div>
-      <p class="meta" id="outputInfo"></p>
-    </section>
-
-    <!-- 편집 -->
-    <section class="edit-col" aria-label="편집 도구">
-      <div class="panel">
-        <h2>① 이미지</h2>
+    <section class="steps" aria-label="편집">
+      <article class="step">
+        <div class="step-head">
+          <span class="num">1</span>
+          <div><h2 data-i18n="step1.title"></h2><p class="desc" data-i18n="step1.desc"></p></div>
+        </div>
         <label class="file-drop" id="dropZone">
           <input type="file" id="fileInput" accept="image/png,image/jpeg" />
-          <span><b>PNG·JPEG 파일 선택</b> 또는 여기로 끌어다 놓기</span>
-          <small>최대 20MB · 가로세로 각 10,000px 이하</small>
+          <span class="drop-icon" aria-hidden="true">＋</span>
+          <span><b data-i18n="drop.main"></b> <span data-i18n="drop.or"></span></span>
+          <small data-i18n="drop.limit"></small>
         </label>
-        <p class="file-status" id="fileStatus">이미지 없음 — 아래 기본 배경을 사용 중이에요.</p>
-        <div class="row">
-          <label>배치
-            <select id="fit">
-              <option value="cover">채우기 (넘치는 부분 잘림)</option>
-              <option value="contain">맞추기 (전체 보이기)</option>
-            </select>
-          </label>
-          <label>배경
-            <select id="bgMode">
-              <option value="color">단색</option>
-              <option value="gradient">그라데이션</option>
-              <option value="transparent">투명 (PNG만)</option>
-            </select>
-          </label>
-          <label class="color-label">배경색 <input type="color" id="bgColor" value="#2b2d42" /></label>
+        <p class="file-status" id="fileStatus"></p>
+        <div class="field-row">
+          <span class="field-label" data-i18n="fit.label"></span>
+          <div class="seg" data-seg="fit" role="radiogroup">
+            <button type="button" data-value="cover" role="radio" data-i18n="fit.cover"></button>
+            <button type="button" data-value="contain" role="radio" data-i18n="fit.contain"></button>
+          </div>
+          <button type="button" class="btn ghost small" id="clearImageBtn" data-i18n="btn.clearImage"></button>
         </div>
-        <button type="button" class="btn small" id="clearImageBtn">이미지 빼기</button>
-      </div>
+      </article>
 
-      <div class="panel" id="textPanels"></div>
-
-      <div class="panel">
-        <h2>③ 템플릿 <small>(배치·문구·스타일 저장, 사진은 저장 안 함)</small></h2>
-        <div class="row">
-          <input type="text" id="tplName" maxlength="40" placeholder="템플릿 이름 (예: 고양이 짤)" aria-label="템플릿 이름" />
-          <button type="button" class="btn small primary" id="tplCreateBtn">새 템플릿으로 저장</button>
+      <article class="step">
+        <div class="step-head">
+          <span class="num">2</span>
+          <div><h2 data-i18n="step2.title"></h2><p class="desc" data-i18n="step2.desc"></p></div>
         </div>
-        <ul class="tpl-list" id="tplList" aria-label="저장된 템플릿"></ul>
-        <div class="row json-row">
-          <button type="button" class="btn small" id="exportBtn">JSON 내보내기</button>
-          <label class="btn small file-btn">JSON 가져오기
+        <div id="textPanels"></div>
+      </article>
+
+      <article class="step">
+        <div class="step-head">
+          <span class="num">3</span>
+          <div><h2 data-i18n="step3.title"></h2><p class="desc" data-i18n="step3.desc"></p></div>
+        </div>
+        <div class="field-row">
+          <span class="field-label" data-i18n="bg.label"></span>
+          <div class="seg" data-seg="bgMode" role="radiogroup">
+            <button type="button" data-value="color" role="radio" data-i18n="bg.color"></button>
+            <button type="button" data-value="gradient" role="radio" data-i18n="bg.gradient"></button>
+            <button type="button" data-value="transparent" role="radio" data-i18n="bg.transparent"></button>
+          </div>
+          <label class="swatch"><span data-i18n="bg.colorLabel"></span><input type="color" id="bgColor" value="#2b2d42" /></label>
+        </div>
+        <div class="field-row">
+          <span class="field-label" data-i18n="format.label"></span>
+          <div class="seg" data-seg="format" role="radiogroup">
+            <button type="button" data-value="png" role="radio">PNG</button>
+            <button type="button" data-value="jpeg" role="radio">JPEG</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <div class="step-head">
+          <span class="num">4</span>
+          <div><h2 data-i18n="step4.title"></h2><p class="desc" data-i18n="step4.desc"></p></div>
+        </div>
+        <div class="field-row">
+          <input type="text" id="tplName" maxlength="40" data-i18n-ph="tpl.namePh" data-i18n-aria="tpl.namePh" />
+          <button type="button" class="btn dark small" id="tplCreateBtn" data-i18n="tpl.create"></button>
+        </div>
+        <ul class="tpl-list" id="tplList"></ul>
+        <div class="field-row json-row">
+          <button type="button" class="btn ghost small" id="exportBtn" data-i18n="json.export"></button>
+          <label class="btn ghost small file-btn"><span data-i18n="json.import"></span>
             <input type="file" id="importInput" accept="application/json,.json" />
           </label>
         </div>
         <p class="note" id="tplStatus"></p>
-      </div>
+      </article>
+
+      <details class="step help">
+        <summary data-i18n="help.title"></summary>
+        <ul>
+          <li data-i18n="help.1"></li>
+          <li data-i18n="help.2"></li>
+          <li data-i18n="help.3"></li>
+          <li data-i18n="help.4"></li>
+          <li data-i18n="help.5"></li>
+        </ul>
+      </details>
     </section>
+
+    <aside class="preview" aria-label="미리보기">
+      <div class="seg ratio" id="ratioSeg" role="radiogroup">
+        <button type="button" class="tab" data-ratio="1:1" role="radio">1:1</button>
+        <button type="button" class="tab" data-ratio="4:5" role="radio">4:5</button>
+        <button type="button" class="tab" data-ratio="9:16" role="radio">9:16</button>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="canvas" width="1080" height="1080"></canvas>
+      </div>
+      <p class="meta" id="outputInfo"></p>
+      <div class="preview-actions">
+        <button type="button" class="btn ghost" id="resetBtn" data-i18n="btn.reset"></button>
+        <button type="button" class="btn dark" id="downloadBtn"><span data-i18n="btn.download"></span> ↓</button>
+      </div>
+      <p class="hint" data-i18n="preview.hint"></p>
+    </aside>
   </main>
 
-  <section class="guide">
-    <h2>사용 방법</h2>
-    <ol>
-      <li><b>이미지</b>: PNG 또는 JPEG만 불러올 수 있어요. 다른 형식(GIF, WebP, SVG, HEIC, 문서 등)은 이유와 함께 거부되고, 지금까지 편집한 내용은 그대로 남아요.</li>
-      <li><b>문구</b>: 위·아래 문구마다 내용, 위치(가로·세로), 크기, 색, 테두리, 정렬을 바꿀 수 있어요. 문구가 길면 자동으로 줄이 바뀌고, 영역을 넘으면 글자 크기를 자동으로 줄여요. 한 칸에 최대 300자까지 들어가요.</li>
-      <li><b>화면비</b>: 1:1, 4:5, 9:16 중에 고르면 미리보기와 다운로드 크기가 같이 바뀌어요.</li>
-      <li><b>다운로드</b>: 미리보기와 똑같은 그림이 1080px 너비로 저장돼요. 저장할 때 사진의 위치 정보(GPS) 같은 메타데이터는 모두 빠져요.</li>
-      <li><b>템플릿</b>: 지금 배치·문구·스타일을 이름 붙여 저장하고, 불러오기·덮어쓰기·이름 바꾸기·삭제할 수 있어요. 이 브라우저에 저장돼서 새로고침해도 남아요.</li>
-      <li><b>JSON</b>: 템플릿을 파일로 내보내고 다시 가져올 수 있어요. 형식이 틀리거나 필수 항목이 빠진 파일은 저장 전에 거부되고 기존 템플릿은 그대로예요.</li>
-    </ol>
-    <p class="note">개인정보를 수집하지 않고 외부 서버와 통신하지 않아요. 불러온 사진은 이 브라우저 안에서만 처리돼요.</p>
-  </section>
-
-  <footer class="footer">밈 메이커 · 기본 배경과 아이콘은 코드로 직접 그렸어요</footer>
+  <footer class="footer" data-i18n="footer"></footer>
 
   <template id="textPanelTpl">
     <div class="text-block">
-      <h2 class="tb-title"></h2>
+      <div class="tb-head"><h3 class="tb-title"></h3><span class="counter"><span class="tb-count">0</span> / 300</span></div>
       <textarea class="tb-text" rows="2"></textarea>
-      <p class="counter"><span class="tb-count">0</span> / 300</p>
-      <div class="sliders">
-        <label>가로 위치 <input type="range" class="tb-x" min="0" max="100" step="1" /><output class="tb-x-out"></output></label>
-        <label>세로 위치 <input type="range" class="tb-y" min="0" max="100" step="1" /><output class="tb-y-out"></output></label>
-        <label>글자 크기 <input type="range" class="tb-size" min="20" max="200" step="2" /><output class="tb-size-out"></output></label>
-        <label>테두리 두께 <input type="range" class="tb-stroke" min="0" max="20" step="1" /><output class="tb-stroke-out"></output></label>
-      </div>
-      <div class="row">
-        <label class="color-label">글자색 <input type="color" class="tb-color" /></label>
-        <label class="color-label">테두리색 <input type="color" class="tb-stroke-color" /></label>
-        <label>정렬
-          <select class="tb-align">
-            <option value="left">왼쪽</option>
-            <option value="center">가운데</option>
-            <option value="right">오른쪽</option>
-          </select>
-        </label>
-      </div>
       <p class="tb-limit note warn" hidden></p>
       <p class="tb-warn note warn" hidden></p>
+      <div class="sliders">
+        <label><span class="sl-head"><span data-i18n="text.x"></span><output class="tb-x-out"></output></span><input type="range" class="tb-x" min="0" max="100" step="1" /></label>
+        <label><span class="sl-head"><span data-i18n="text.y"></span><output class="tb-y-out"></output></span><input type="range" class="tb-y" min="0" max="100" step="1" /></label>
+        <label><span class="sl-head"><span data-i18n="text.size"></span><output class="tb-size-out"></output></span><input type="range" class="tb-size" min="20" max="200" step="2" /></label>
+        <label><span class="sl-head"><span data-i18n="text.stroke"></span><output class="tb-stroke-out"></output></span><input type="range" class="tb-stroke" min="0" max="20" step="1" /></label>
+      </div>
+      <div class="field-row">
+        <label class="swatch"><span data-i18n="text.color"></span><input type="color" class="tb-color" /></label>
+        <label class="swatch"><span data-i18n="text.strokeColor"></span><input type="color" class="tb-stroke-color" /></label>
+        <div class="seg small tb-align" role="radiogroup">
+          <button type="button" data-value="left" role="radio" data-i18n="align.left"></button>
+          <button type="button" data-value="center" role="radio" data-i18n="align.center"></button>
+          <button type="button" data-value="right" role="radio" data-i18n="align.right"></button>
+        </div>
+      </div>
     </div>
   </template>
 
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 /* 밈 메이커 — 외부 라이브러리 없이 동작 */
 (function () {
   'use strict';
+  const t = window.I18N.t;
+  const T = window.I18N.t; // 템플릿 코드처럼 변수 t를 쓰는 곳에서 사용
 
   // ===================== 설정 =====================
   const RATIOS = { '1:1': [1080, 1080], '4:5': [1080, 1350], '9:16': [1080, 1920] };
@@ -15,8 +17,8 @@
 
   function defaultTexts() {
     return [
-      { id: 'top', label: '② 위 문구', text: '사진을 올리고', x: 50, y: 12, size: 96, color: '#ffffff', strokeColor: '#000000', stroke: 8, align: 'center' },
-      { id: 'bottom', label: '② 아래 문구', text: '문구를 바꿔 보세요', x: 50, y: 88, size: 96, color: '#ffffff', strokeColor: '#000000', stroke: 8, align: 'center' },
+      { id: 'top', labelKey: 'text.top', text: t('def.top'), x: 50, y: 12, size: 96, color: '#ffffff', strokeColor: '#000000', stroke: 8, align: 'center' },
+      { id: 'bottom', labelKey: 'text.bottom', text: t('def.bottom'), x: 50, y: 88, size: 96, color: '#ffffff', strokeColor: '#000000', stroke: 8, align: 'center' },
     ];
   }
 
@@ -38,8 +40,9 @@
   const ctx = canvas.getContext('2d');
   const el = {
     toast: $('toast'), fileInput: $('fileInput'), dropZone: $('dropZone'), fileStatus: $('fileStatus'),
-    fit: $('fit'), bgMode: $('bgMode'), bgColor: $('bgColor'), clearImageBtn: $('clearImageBtn'),
-    textPanels: $('textPanels'), format: $('format'), downloadBtn: $('downloadBtn'), outputInfo: $('outputInfo'),
+    bgColor: $('bgColor'), clearImageBtn: $('clearImageBtn'), resetBtn: $('resetBtn'),
+    textPanels: $('textPanels'), downloadBtn: $('downloadBtn'), outputInfo: $('outputInfo'),
+    themeBtn: $('themeBtn'), themeIcon: $('themeIcon'),
     tplName: $('tplName'), tplCreateBtn: $('tplCreateBtn'), tplList: $('tplList'), tplStatus: $('tplStatus'),
     exportBtn: $('exportBtn'), importInput: $('importInput'),
   };
@@ -195,13 +198,13 @@
       layoutBoxes.push({ x: L.left, y: L.top, w: L.blockW, h: L.blockH, L });
       if (warnEl) {
         if (L.shrunk) {
-          warnEl.textContent = '문구가 길어서 글자 크기를 ' + L.size + 'px로 자동으로 줄였어요.';
+          warnEl.textContent = T('text.shrunk', { size: L.size });
           warnEl.hidden = false;
         } else warnEl.hidden = true;
       }
     });
-    el.outputInfo.textContent = '다운로드 크기: ' + W + '×' + H + 'px · ' + (state.format === 'png' ? 'PNG' : 'JPEG') +
-      (image ? ' · 원본 ' + image.w + '×' + image.h + 'px' : '');
+    el.outputInfo.textContent = t('preview.info', { w: W, h: H, fmt: state.format === 'png' ? 'PNG' : 'JPEG' }) +
+      (image ? t('preview.orig', { w: image.w, h: image.h }) : '');
   }
 
   let raf = 0;
@@ -220,11 +223,11 @@
     if (s(0, 'RIFF') && s(8, 'WEBP')) return 'WebP';
     if (s(0, 'BM')) return 'BMP';
     if (s(0, '%PDF')) return 'PDF';
-    if (s(4, 'ftyp')) return s(8, 'avif') ? 'AVIF' : (s(8, 'heic') || s(8, 'heix') || s(8, 'mif1')) ? 'HEIC' : 'MP4/HEIF 계열';
-    if (s(0, 'PK')) return 'ZIP/문서';
+    if (s(4, 'ftyp')) return s(8, 'avif') ? 'AVIF' : (s(8, 'heic') || s(8, 'heix') || s(8, 'mif1')) ? 'HEIC' : 'MP4/HEIF';
+    if (s(0, 'PK')) return 'ZIP';
     const head = new TextDecoder('utf-8', { fatal: false }).decode(b.slice(0, 200)).trimStart().toLowerCase();
     if (head.startsWith('<svg') || head.startsWith('<?xml') && head.includes('<svg')) return 'SVG';
-    if (head.startsWith('<')) return 'HTML/XML 텍스트';
+    if (head.startsWith('<')) return 'HTML/XML';
     return null;
   }
 
@@ -233,40 +236,43 @@
     el.fileStatus.className = 'file-status' + (kind ? ' ' + kind : '');
   }
 
+  let fileStatusKey = { key: 'file.none' };
   function reject(reason) {
-    setFileStatus('❌ ' + reason + ' 지금까지 편집한 내용은 그대로예요.', 'bad');
-    toast('불러오지 않았어요: ' + reason, true);
+    fileStatusKey = null;
+    setFileStatus('❌ ' + reason + ' ' + t('file.keep'), 'bad');
+    toast(t('toast.rejected', { reason }), true);
   }
 
   async function loadFile(file) {
     if (!file) return;
-    const name = file.name || '이름 없는 파일';
-    if (file.size === 0) return reject('"' + name + '"은(는) 빈 파일이에요.');
-    if (file.size > MAX_FILE_BYTES) return reject('"' + name + '"은(는) ' + (file.size / 1048576).toFixed(1) + 'MB라서 20MB 제한을 넘어요.');
+    const name = file.name || 'file';
+    if (file.size === 0) return reject(t('err.empty', { name }));
+    if (file.size > MAX_FILE_BYTES) return reject(t('err.big', { name, mb: (file.size / 1048576).toFixed(1) }));
     let bytes;
     try {
       bytes = new Uint8Array(await file.slice(0, 512).arrayBuffer());
     } catch (e) {
-      return reject('"' + name + '"을(를) 읽지 못했어요.');
+      return reject(t('err.read', { name }));
     }
     const kind = sniff(bytes);
     if (kind !== 'png' && kind !== 'jpeg') {
-      return reject('"' + name + '"은(는) ' + (kind ? kind + ' 형식이라' : 'PNG·JPEG 파일이 아니라서') + ' 지원하지 않아요. PNG 또는 JPEG만 불러올 수 있어요.');
+      return reject(kind ? t('err.type', { name, kind }) : t('err.notimg', { name }));
     }
     let bitmap;
     try {
       bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     } catch (e) {
-      return reject('"' + name + '"은(는) ' + kind.toUpperCase() + ' 파일이지만 내용이 손상돼서 열 수 없어요.');
+      return reject(t('err.broken', { name, type: kind.toUpperCase() }));
     }
     if (bitmap.width > MAX_SIDE || bitmap.height > MAX_SIDE) {
       const w = bitmap.width, h = bitmap.height;
       bitmap.close && bitmap.close();
-      return reject('"' + name + '"은(는) ' + w + '×' + h + 'px라서 가로세로 10,000px 제한을 넘어요.');
+      return reject(t('err.side', { name, w, h }));
     }
     if (image && image.bitmap.close) image.bitmap.close();
     image = { bitmap, name, w: bitmap.width, h: bitmap.height, type: kind };
-    setFileStatus('✅ ' + name + ' (' + kind.toUpperCase() + ', ' + bitmap.width + '×' + bitmap.height + 'px)', 'ok');
+    fileStatusKey = { key: 'file.ok', vars: { name, type: kind.toUpperCase(), w: bitmap.width, h: bitmap.height }, kind: 'ok' };
+    setFileStatus(t(fileStatusKey.key, fileStatusKey.vars), 'ok');
     render();
   }
 
@@ -274,13 +280,14 @@
   function buildTextPanels() {
     const tpl = $('textPanelTpl');
     el.textPanels.textContent = '';
-    state.texts.forEach((t, i) => {
+    state.texts.forEach((tx, i) => {
       const node = tpl.content.firstElementChild.cloneNode(true);
       node.dataset.index = String(i);
-      node.querySelector('.tb-title').textContent = t.label;
+      node.querySelector('.tb-title').dataset.i18n = tx.labelKey;
       const ta = node.querySelector('.tb-text');
-      ta.setAttribute('aria-label', t.label + ' 내용');
-      ta.placeholder = '문구를 입력하세요 (Enter로 줄바꿈)';
+      ta.dataset.i18nAria = tx.labelKey;
+      ta.dataset.i18nPh = 'text.ph';
+      window.I18N.applyStatic(node);
       el.textPanels.appendChild(node);
       bindTextPanel(node, i);
     });
@@ -300,7 +307,7 @@
       q('.tb-stroke').value = t.stroke; q('.tb-stroke-out').textContent = t.stroke + 'px';
       q('.tb-color').value = t.color;
       q('.tb-stroke-color').value = t.strokeColor;
-      q('.tb-align').value = t.align;
+      q('.tb-align').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === t.align)));
     });
   }
 
@@ -316,9 +323,9 @@
         for (const g of graphemes(v)) { if (kept.length + g.length > MAX_TEXT) break; kept += g; }
         v = kept;
         e.target.value = v;
-        limitEl.textContent = '⚠️ 문구는 최대 ' + MAX_TEXT + '자까지라서 넘친 ' + (cut + (MAX_TEXT - kept.length)) + '자는 넣지 않았어요. 기존 문구는 그대로예요.';
+        limitEl.textContent = t('text.limit', { max: MAX_TEXT, cut: (cut + (MAX_TEXT - kept.length)).toLocaleString() });
         limitEl.hidden = false;
-        toast('문구는 최대 ' + MAX_TEXT + '자까지 들어가요. 넘친 부분은 넣지 않았어요.', true);
+        toast(t('toast.limit', { max: MAX_TEXT }), true);
       } else if (v.length < MAX_TEXT) {
         limitEl.hidden = true;
       }
@@ -339,7 +346,11 @@
     num('.tb-stroke', 'stroke', 'px');
     q('.tb-color').addEventListener('input', (e) => { state.texts[i].color = e.target.value; scheduleRender(); });
     q('.tb-stroke-color').addEventListener('input', (e) => { state.texts[i].strokeColor = e.target.value; scheduleRender(); });
-    q('.tb-align').addEventListener('change', (e) => { state.texts[i].align = e.target.value; scheduleRender(); });
+    q('.tb-align').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      state.texts[i].align = b.dataset.value;
+      syncTextPanels();
+      scheduleRender();
+    }));
   }
 
   // ===================== 드래그로 문구 옮기기 =====================
@@ -383,19 +394,38 @@
   }
 
   function syncControls() {
-    el.fit.value = state.fit;
-    el.bgMode.value = state.bgMode;
+    document.querySelectorAll('[data-seg]').forEach((seg) => {
+      const key = seg.dataset.seg;
+      seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === state[key])));
+    });
+    const tr = document.querySelector('[data-seg="bgMode"] button[data-value="transparent"]');
+    tr.disabled = state.format === 'jpeg';
     el.bgColor.value = state.bgColor;
-    el.format.value = state.format;
-    el.bgMode.querySelector('option[value="transparent"]').disabled = state.format === 'jpeg';
     document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.ratio === state.ratio)));
+  }
+
+  function setOption(key, value) {
+    if (key === 'format') {
+      state.format = value;
+      if (value === 'jpeg' && state.bgMode === 'transparent') {
+        state.bgMode = 'color';
+        toast(t('toast.jpegBg'));
+      }
+    } else if (key === 'bgMode') {
+      if (value === 'transparent' && state.format === 'jpeg') return;
+      state.bgMode = value;
+    } else {
+      state[key] = value;
+    }
+    syncControls();
+    render();
   }
 
   function download() {
     render(); // 미리보기와 같은 캔버스를 그대로 저장
     const type = state.format === 'jpeg' ? 'image/jpeg' : 'image/png';
     canvas.toBlob((blob) => {
-      if (!blob) { toast('이미지를 만들지 못했어요. 다시 시도해 주세요.', true); return; }
+      if (!blob) { toast(t('toast.downloadFail'), true); return; }
       const [W, H] = RATIOS[state.ratio];
       const d = new Date();
       const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' +
@@ -407,7 +437,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast('다운로드했어요: ' + W + '×' + H + 'px');
+      toast(t('toast.downloaded', { w: W, h: H }));
     }, type, 0.92);
   }
 
@@ -419,55 +449,56 @@
   }
 
   // 템플릿 하나 검증: 문제 목록(빈 배열이면 정상)을 돌려준다
-  function validateTemplate(t, path) {
+  function validateTemplate(tpl, path) {
     const errs = [];
-    const need = (cond, msg) => { if (!cond) errs.push(path + msg); };
-    if (!t || typeof t !== 'object' || Array.isArray(t)) return [path + ': 객체가 아니에요'];
-    need(typeof t.name === 'string' && t.name.trim().length > 0 && t.name.length <= 40, '.name: 1~40자 문자열이 필요해요');
-    need(Object.prototype.hasOwnProperty.call(RATIOS, t.ratio), '.ratio: "1:1", "4:5", "9:16" 중 하나여야 해요');
-    need(t.fit === 'cover' || t.fit === 'contain', '.fit: "cover" 또는 "contain"이어야 해요');
-    need(['color', 'gradient', 'transparent'].includes(t.bgMode), '.bgMode: "color", "gradient", "transparent" 중 하나여야 해요');
-    need(typeof t.bgColor === 'string' && HEX.test(t.bgColor), '.bgColor: #RRGGBB 색상이 필요해요');
-    if (t.id !== undefined) need(typeof t.id === 'string' && t.id.length > 0 && t.id.length <= 80, '.id: 문자열이어야 해요');
-    if (!Array.isArray(t.texts) || t.texts.length !== 2) {
-      errs.push(path + '.texts: 문구 2개(위·아래) 배열이 필요해요');
+    const need = (cond, key) => { if (!cond) errs.push(path + t(key)); };
+    const tp = tpl;
+    if (!tp || typeof tp !== 'object' || Array.isArray(tp)) return [path + t('v.obj')];
+    need(typeof tp.name === 'string' && tp.name.trim().length > 0 && tp.name.length <= 40, 'v.name');
+    need(Object.prototype.hasOwnProperty.call(RATIOS, tp.ratio), 'v.ratio');
+    need(tp.fit === 'cover' || tp.fit === 'contain', 'v.fit');
+    need(['color', 'gradient', 'transparent'].includes(tp.bgMode), 'v.bgMode');
+    need(typeof tp.bgColor === 'string' && HEX.test(tp.bgColor), 'v.bgColor');
+    if (tp.id !== undefined) need(typeof tp.id === 'string' && tp.id.length > 0 && tp.id.length <= 80, 'v.id');
+    if (!Array.isArray(tp.texts) || tp.texts.length !== 2) {
+      errs.push(path + t('v.texts'));
       return errs;
     }
-    t.texts.forEach((x, k) => {
+    tp.texts.forEach((x, k) => {
       const p = path + '.texts[' + k + ']';
-      if (!x || typeof x !== 'object') { errs.push(p + ': 객체가 아니에요'); return; }
-      if (typeof x.text !== 'string' || x.text.length > MAX_TEXT) errs.push(p + '.text: ' + MAX_TEXT + '자 이하 문자열이 필요해요');
+      if (!x || typeof x !== 'object') { errs.push(p + t('v.obj')); return; }
+      if (typeof x.text !== 'string' || x.text.length > MAX_TEXT) errs.push(p + t('v.text', { max: MAX_TEXT }));
       [['x', 0, 100], ['y', 0, 100], ['size', 20, 200], ['stroke', 0, 20]].forEach(([key, lo, hi]) => {
-        if (typeof x[key] !== 'number' || !Number.isFinite(x[key]) || x[key] < lo || x[key] > hi) errs.push(p + '.' + key + ': ' + lo + '~' + hi + ' 숫자가 필요해요');
+        if (typeof x[key] !== 'number' || !Number.isFinite(x[key]) || x[key] < lo || x[key] > hi) errs.push(p + t('v.num', { key, lo, hi }));
       });
-      if (typeof x.color !== 'string' || !HEX.test(x.color)) errs.push(p + '.color: #RRGGBB 색상이 필요해요');
-      if (typeof x.strokeColor !== 'string' || !HEX.test(x.strokeColor)) errs.push(p + '.strokeColor: #RRGGBB 색상이 필요해요');
-      if (!['left', 'center', 'right'].includes(x.align)) errs.push(p + '.align: "left", "center", "right" 중 하나여야 해요');
+      if (typeof x.color !== 'string' || !HEX.test(x.color)) errs.push(p + t('v.color', { key: 'color' }));
+      if (typeof x.strokeColor !== 'string' || !HEX.test(x.strokeColor)) errs.push(p + t('v.color', { key: 'strokeColor' }));
+      if (!['left', 'center', 'right'].includes(x.align)) errs.push(p + t('v.align'));
     });
     return errs;
   }
 
-  function cleanTemplate(t) {
+  function cleanTemplate(tp) {
     return {
-      id: typeof t.id === 'string' && t.id ? t.id : newId(),
-      name: t.name.trim(),
-      ratio: t.ratio,
-      fit: t.fit,
-      bgMode: t.bgMode,
-      bgColor: t.bgColor.toLowerCase(),
-      texts: t.texts.map((x) => ({
+      id: typeof tp.id === 'string' && tp.id ? tp.id : newId(),
+      name: tp.name.trim(),
+      ratio: tp.ratio,
+      fit: tp.fit,
+      bgMode: tp.bgMode,
+      bgColor: tp.bgColor.toLowerCase(),
+      texts: tp.texts.map((x) => ({
         text: x.text, x: x.x, y: x.y, size: x.size, color: x.color.toLowerCase(),
         strokeColor: x.strokeColor.toLowerCase(), stroke: x.stroke, align: x.align,
       })),
-      createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString(),
-      updatedAt: typeof t.updatedAt === 'string' ? t.updatedAt : new Date().toISOString(),
+      createdAt: typeof tp.createdAt === 'string' ? tp.createdAt : new Date().toISOString(),
+      updatedAt: typeof tp.updatedAt === 'string' ? tp.updatedAt : new Date().toISOString(),
     };
   }
 
   let templates = [];
   function loadTemplates() {
     let raw = null;
-    try { raw = localStorage.getItem(TPL_KEY); } catch (e) { setTplStatus('브라우저 저장소를 쓸 수 없어서 템플릿이 이번 접속에만 유지돼요.', 'warn'); return; }
+    try { raw = localStorage.getItem(TPL_KEY); } catch (e) { setTplStatus(T('tpl.storageOff'), 'warn'); return; }
     if (!raw) { templates = []; return; }
     try {
       const data = JSON.parse(raw);
@@ -476,11 +507,11 @@
       let bad = 0;
       list.forEach((t, i) => { if (validateTemplate(t, 'templates[' + i + ']').length === 0) good.push(cleanTemplate(t)); else bad++; });
       templates = good;
-      if (bad) setTplStatus('저장된 템플릿 중 ' + bad + '개가 손상돼서 빼고 불러왔어요.', 'warn');
+      if (bad) setTplStatus(T('tpl.someBad', { n: bad }), 'warn');
     } catch (e) {
       templates = [];
       try { localStorage.setItem(TPL_KEY + '-corrupt-backup', raw.slice(0, 500000)); } catch (e2) { /* 무시 */ }
-      setTplStatus('저장된 템플릿 데이터가 손상돼서 빈 목록으로 시작했어요. (원본은 백업해 뒀어요)', 'warn');
+      setTplStatus(T('tpl.corrupt'), 'warn');
     }
   }
   function saveTemplates() {
@@ -488,7 +519,7 @@
       localStorage.setItem(TPL_KEY, JSON.stringify({ version: 1, templates }));
       return true;
     } catch (e) {
-      setTplStatus('템플릿을 저장하지 못했어요. (브라우저 저장 공간 부족 또는 사용 불가)', 'bad');
+      setTplStatus(T('tpl.saveFail'), 'bad');
       return false;
     }
   }
@@ -518,15 +549,15 @@
 
   function createTemplate() {
     const name = el.tplName.value.trim();
-    if (!name) { setTplStatus('템플릿 이름을 입력해 주세요.', 'bad'); el.tplName.focus(); return; }
-    if (templates.length >= MAX_TEMPLATES) { setTplStatus('템플릿은 최대 ' + MAX_TEMPLATES + '개까지 저장할 수 있어요.', 'bad'); return; }
+    if (!name) { setTplStatus(T('tpl.needName'), 'bad'); el.tplName.focus(); return; }
+    if (templates.length >= MAX_TEMPLATES) { setTplStatus(T('tpl.max', { max: MAX_TEMPLATES }), 'bad'); return; }
     const now = new Date().toISOString();
     const t = cleanTemplate(Object.assign(snapshot(name.slice(0, 40)), { id: newId(), createdAt: now, updatedAt: now }));
     templates.push(t);
     if (!saveTemplates()) { templates.pop(); return; }
     state.activeTemplateId = t.id;
     el.tplName.value = '';
-    setTplStatus('"' + t.name + '" 템플릿을 저장했어요.', 'ok');
+    setTplStatus(T('tpl.created', { name: t.name }), 'ok');
     renderTemplates();
   }
 
@@ -539,7 +570,7 @@
     Object.assign(t, cleanTemplate(Object.assign(snapshot(t.name), { id: t.id, createdAt: t.createdAt, updatedAt: new Date().toISOString() })));
     if (!saveTemplates()) { Object.assign(t, JSON.parse(before)); return; }
     state.activeTemplateId = id;
-    setTplStatus('"' + t.name + '" 템플릿을 지금 편집 내용으로 수정했어요.', 'ok');
+    setTplStatus(T('tpl.updated', { name: t.name }), 'ok');
     renderTemplates();
   }
 
@@ -547,12 +578,12 @@
     const t = findTpl(id);
     if (!t) return;
     const n = name.trim().slice(0, 40);
-    if (!n) { setTplStatus('이름은 비워 둘 수 없어요.', 'bad'); return; }
+    if (!n) { setTplStatus(T('tpl.emptyName'), 'bad'); return; }
     const old = t.name;
     t.name = n;
     t.updatedAt = new Date().toISOString();
     if (!saveTemplates()) { t.name = old; return; }
-    setTplStatus('이름을 "' + n + '"(으)로 바꿨어요.', 'ok');
+    setTplStatus(T('tpl.renamed', { name: n }), 'ok');
     renderTemplates();
   }
 
@@ -560,8 +591,8 @@
   function deleteTemplate(id, btn) {
     if (!deleteArmed.has(id)) {
       deleteArmed.add(id);
-      btn.textContent = '정말 삭제?';
-      setTimeout(() => { deleteArmed.delete(id); if (btn.isConnected) btn.textContent = '삭제'; }, 3000);
+      btn.textContent = T('tpl.confirm');
+      setTimeout(() => { deleteArmed.delete(id); if (btn.isConnected) btn.textContent = T('tpl.delete'); }, 3000);
       return;
     }
     deleteArmed.delete(id);
@@ -570,7 +601,7 @@
     const [removed] = templates.splice(idx, 1);
     if (!saveTemplates()) { templates.splice(idx, 0, removed); return; }
     if (state.activeTemplateId === id) state.activeTemplateId = null;
-    setTplStatus('"' + removed.name + '" 템플릿을 삭제했어요.', 'ok');
+    setTplStatus(T('tpl.deleted', { name: removed.name }), 'ok');
     renderTemplates();
   }
 
@@ -585,7 +616,7 @@
     if (!templates.length) {
       const li = document.createElement('li');
       li.className = 'tpl-empty';
-      li.textContent = '저장된 템플릿이 없어요. 이름을 쓰고 "새 템플릿으로 저장"을 눌러 보세요.';
+      li.textContent = T('tpl.empty');
       el.tplList.appendChild(li);
       return;
     }
@@ -600,7 +631,7 @@
       name.textContent = t.name;
       const meta = document.createElement('span');
       meta.className = 'tpl-meta';
-      meta.textContent = t.ratio + ' · 수정 ' + fmtDate(t.updatedAt);
+      meta.textContent = t.ratio + ' · ' + T('tpl.edited') + ' ' + fmtDate(t.updatedAt);
       head.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'tpl-actions';
@@ -613,18 +644,18 @@
         actions.appendChild(b);
         return b;
       };
-      mk('불러오기', () => { applyTemplate(t); setTplStatus('"' + t.name + '" 템플릿을 불러왔어요.', 'ok'); });
-      mk('지금 내용으로 수정', () => updateTemplate(t.id));
-      mk('이름 바꾸기', () => {
+      mk(T('tpl.load'), () => { applyTemplate(t); setTplStatus(T('tpl.loaded', { name: t.name }), 'ok'); });
+      mk(T('tpl.update'), () => updateTemplate(t.id));
+      mk(T('tpl.rename'), () => {
         const input = document.createElement('input');
         input.type = 'text';
         input.maxLength = 40;
         input.value = t.name;
-        input.setAttribute('aria-label', '새 이름');
+        input.setAttribute('aria-label', T('tpl.newName'));
         const ok = document.createElement('button');
         ok.type = 'button';
         ok.className = 'btn small primary';
-        ok.textContent = '저장';
+        ok.textContent = T('tpl.save');
         ok.addEventListener('click', () => renameTemplate(t.id, input.value));
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') renameTemplate(t.id, input.value); if (e.key === 'Escape') renderTemplates(); });
         name.replaceWith(input);
@@ -632,7 +663,7 @@
         input.focus();
         input.select();
       });
-      mk('삭제', (b) => deleteTemplate(t.id, b), 'danger');
+      mk(T('tpl.delete'), (b) => deleteTemplate(t.id, b), 'danger');
       li.append(head, actions);
       el.tplList.appendChild(li);
     });
@@ -640,7 +671,7 @@
 
   // ===================== JSON 내보내기·가져오기 =====================
   function exportJSON() {
-    if (!templates.length) { setTplStatus('내보낼 템플릿이 없어요.', 'warn'); return; }
+    if (!templates.length) { setTplStatus(T('json.none'), 'warn'); return; }
     const data = { app: 'meme-maker', version: 1, exportedAt: new Date().toISOString(), templates };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a');
@@ -650,28 +681,28 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    setTplStatus('템플릿 ' + templates.length + '개를 JSON으로 내보냈어요.', 'ok');
+    setTplStatus(T('json.exported', { n: templates.length }), 'ok');
   }
 
   async function importJSON(file) {
     if (!file) return;
     const before = templates.length;
-    const fail = (msg) => { setTplStatus('❌ 가져오지 않았어요: ' + msg + ' (기존 템플릿 ' + before + '개는 그대로예요)', 'bad'); toast('JSON 가져오기 실패: ' + msg, true); };
-    if (file.size > MAX_IMPORT_BYTES) return fail('파일이 1MB보다 커요.');
+    const fail = (msg) => { setTplStatus(T('json.fail', { msg, n: before }), 'bad'); toast(T('json.failToast', { msg }), true); };
+    if (file.size > MAX_IMPORT_BYTES) return fail(T('json.big'));
     let text;
-    try { text = await file.text(); } catch (e) { return fail('파일을 읽지 못했어요.'); }
+    try { text = await file.text(); } catch (e) { return fail(T('json.read')); }
     let data;
     try {
       data = JSON.parse(text);
     } catch (e) {
-      return fail('JSON 문법 오류예요. (' + e.message + ')');
+      return fail(T('json.syntax', { detail: e.message }));
     }
     const list = Array.isArray(data) ? data : data && Array.isArray(data.templates) ? data.templates : null;
-    if (!list) return fail('"templates" 배열이 없어요.');
-    if (!list.length) return fail('템플릿이 0개예요.');
+    if (!list) return fail(T('json.noArray'));
+    if (!list.length) return fail(T('json.zero'));
     const errs = [];
     list.forEach((t, i) => errs.push(...validateTemplate(t, 'templates[' + i + ']')));
-    if (errs.length) return fail('필수 항목이 없거나 값이 잘못됐어요 — ' + errs.slice(0, 3).join(' / ') + (errs.length > 3 ? ' 외 ' + (errs.length - 3) + '건' : ''));
+    if (errs.length) return fail(T('json.invalid', { list: errs.slice(0, 3).join(' / ') + (errs.length > 3 ? T('json.more', { n: errs.length - 3 }) : '') }));
     // 모두 검증된 뒤에만 반영 (같은 id는 교체, 새 id는 추가)
     const next = templates.slice();
     let added = 0, replaced = 0;
@@ -679,11 +710,11 @@
       const idx = next.findIndex((x) => x.id === t.id);
       if (idx >= 0) { next[idx] = t; replaced++; } else { next.push(t); added++; }
     });
-    if (next.length > MAX_TEMPLATES) return fail('합치면 템플릿이 ' + MAX_TEMPLATES + '개를 넘어요.');
+    if (next.length > MAX_TEMPLATES) return fail(T('json.over', { max: MAX_TEMPLATES }));
     const prev = templates;
     templates = next;
     if (!saveTemplates()) { templates = prev; return; }
-    setTplStatus('✅ JSON에서 템플릿을 가져왔어요. (추가 ' + added + '개, 교체 ' + replaced + '개 → 전체 ' + templates.length + '개)', 'ok');
+    setTplStatus(T('json.ok', { a: added, r: replaced, n: templates.length }), 'ok');
     renderTemplates();
   }
 
@@ -700,21 +731,17 @@
     el.clearImageBtn.addEventListener('click', () => {
       if (image && image.bitmap.close) image.bitmap.close();
       image = null;
-      setFileStatus('이미지 없음 — 배경만 사용 중이에요.');
+      fileStatusKey = { key: 'file.cleared' };
+      setFileStatus(t('file.cleared'));
       render();
     });
-    el.fit.addEventListener('change', () => { state.fit = el.fit.value; render(); });
-    el.bgMode.addEventListener('change', () => { state.bgMode = el.bgMode.value; render(); });
+    document.querySelectorAll('[data-seg]').forEach((seg) => {
+      seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setOption(seg.dataset.seg, b.dataset.value)));
+    });
     el.bgColor.addEventListener('input', () => { state.bgColor = el.bgColor.value; scheduleRender(); });
-    el.format.addEventListener('change', () => {
-      state.format = el.format.value;
-      if (state.format === 'jpeg' && state.bgMode === 'transparent') {
-        state.bgMode = 'color';
-        toast('JPEG는 투명 배경을 지원하지 않아서 배경을 단색으로 바꿨어요.');
-      }
-      syncControls();
-      render();
-    });
+    el.resetBtn.addEventListener('click', resetEditor);
+    el.themeBtn.addEventListener('click', () => setTheme(prefs.theme === 'dark' ? 'light' : 'dark'));
+    document.querySelectorAll('#langSeg button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setRatio(b.dataset.ratio)));
     el.downloadBtn.addEventListener('click', download);
 
@@ -722,6 +749,60 @@
     el.tplName.addEventListener('keydown', (e) => { if (e.key === 'Enter') createTemplate(); });
     el.exportBtn.addEventListener('click', exportJSON);
     el.importInput.addEventListener('change', (e) => { importJSON(e.target.files[0]); e.target.value = ''; });
+  }
+
+  // ===================== 화면 설정 (테마·언어) =====================
+  const PREFS_KEY = 'meme-maker-prefs';
+  const prefs = { theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', lang: 'ko' };
+  function loadPrefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      if (p && (p.theme === 'light' || p.theme === 'dark')) prefs.theme = p.theme;
+      if (p && window.I18N.LANGS.includes(p.lang)) prefs.lang = p.lang;
+      else {
+        const nav = (navigator.language || 'ko').slice(0, 2);
+        prefs.lang = window.I18N.LANGS.includes(nav) ? nav : 'ko';
+      }
+    } catch (e) { /* 손상된 설정은 무시하고 기본값 */ }
+  }
+  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* 무시 */ } }
+  function setTheme(theme) {
+    prefs.theme = theme;
+    document.documentElement.dataset.theme = theme;
+    el.themeIcon.textContent = theme === 'dark' ? '☀' : '☾';
+    el.themeBtn.setAttribute('aria-label', t(theme === 'dark' ? 'theme.toLight' : 'theme.toDark'));
+    el.themeBtn.title = el.themeBtn.getAttribute('aria-label');
+    savePrefs();
+  }
+  function setLang(lang) {
+    const prevTop = t('def.top'), prevBottom = t('def.bottom');
+    window.I18N.set(lang);
+    prefs.lang = lang;
+    document.querySelectorAll('#langSeg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lang === lang)));
+    // 아직 기본 문구 그대로면 새 언어의 기본 문구로 바꾼다
+    if (state.texts[0].text === prevTop) state.texts[0].text = t('def.top');
+    if (state.texts[1].text === prevBottom) state.texts[1].text = t('def.bottom');
+    if (fileStatusKey) setFileStatus(t(fileStatusKey.key, fileStatusKey.vars), fileStatusKey.kind);
+    setTheme(prefs.theme);
+    syncTextPanels();
+    renderTemplates();
+    render();
+    savePrefs();
+  }
+  function resetEditor() {
+    const fresh = defaultTexts();
+    state.texts.forEach((tx, i) => Object.assign(tx, fresh[i]));
+    Object.assign(state, { ratio: '1:1', fit: 'cover', bgMode: 'gradient', bgColor: '#2b2d42', format: 'png', activeTemplateId: null });
+    if (image && image.bitmap.close) image.bitmap.close();
+    image = null;
+    fileStatusKey = { key: 'file.none' };
+    setFileStatus(t('file.none'));
+    el.textPanels.querySelectorAll('.tb-limit, .tb-warn').forEach((n) => { n.hidden = true; });
+    syncControls();
+    syncTextPanels();
+    renderTemplates();
+    render();
+    toast(t('toast.reset'));
   }
 
   // 검사 자동화를 위한 읽기 전용 정보
@@ -732,12 +813,15 @@
   };
 
   function init() {
+    loadPrefs();
+    window.I18N.set(prefs.lang);
+    state.texts = defaultTexts();
     buildTextPanels();
+    setFileStatus(t('file.none'));
     loadTemplates();
     bind();
     syncControls();
-    renderTemplates();
-    render();
+    setLang(prefs.lang);
     // 글꼴이 늦게 준비되는 환경에서 한 번 더 그리기
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
   }
